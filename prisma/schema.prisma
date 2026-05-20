@@ -1,0 +1,194 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String    @id @default(cuid())
+  name         String
+  email        String    @unique
+  password     String
+  phone        String?
+  role         Role      @default(CUSTOMER)
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  
+  customer     Customer?
+  officer      Officer?
+  notifications Notification[]
+  complaints   Complaint[]
+}
+
+model Customer {
+  id            String    @id @default(cuid())
+  userId        String    @unique
+  user          User      @relation(fields: [userId], references: [id])
+  meterNumber   String    @unique
+  houseNumber   String
+  address       String
+  accountNumber String    @unique
+  connectionDate DateTime  @default(now())
+  
+  meterReadings MeterReading[]
+  bills         Bill[]
+  payments      Payment[]
+  complaints    Complaint[]
+}
+
+model Officer {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id])
+  employeeId String   @unique
+  department String
+  
+  meterReadings MeterReading[]
+}
+
+model MeterReading {
+  id            String    @id @default(cuid())
+  customerId    String
+  customer      Customer  @relation(fields: [customerId], references: [id])
+  previousReading Float
+  currentReading  Float
+  consumption     Float
+  readingDate     DateTime  @default(now())
+  status          ReadingStatus @default(PENDING)
+  officerId       String?
+  officer         Officer?  @relation(fields: [officerId], references: [id])
+  
+  bill           Bill?
+}
+
+model Bill {
+  id              String    @id @default(cuid())
+  customerId      String
+  customer        Customer  @relation(fields: [customerId], references: [id])
+  meterReadingId  String    @unique
+  meterReading    MeterReading @relation(fields: [meterReadingId], references: [id])
+  month           Int
+  year            Int
+  dueDate         DateTime
+  waterCharges    Float
+  sewerCharges    Float
+  taxes           Float
+  penalties       Float
+  totalAmount     Float
+  status          BillStatus @default(UNPAID)
+  generatedAt     DateTime  @default(now())
+  
+  payments        Payment[]
+}
+
+model Payment {
+  id          String      @id @default(cuid())
+  billId      String
+  bill        Bill        @relation(fields: [billId], references: [id])
+  customerId  String
+  customer    Customer    @relation(fields: [customerId], references: [id])
+  amount      Float
+  paymentDate DateTime    @default(now())
+  method      PaymentMethod
+  transactionId String?   @unique
+  status      PaymentStatus @default(COMPLETED)
+  receiptNo   String      @unique
+}
+
+model Complaint {
+  id          String    @id @default(cuid())
+  customerId  String
+  customer    Customer  @relation(fields: [customerId], references: [id])
+  userId      String?
+  user        User?     @relation(fields: [userId], references: [id])
+  subject     String
+  description String
+  status      ComplaintStatus @default(PENDING)
+  response    String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  resolvedBy  String?
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id])
+  title     String
+  message   String
+  type      NotificationType
+  isRead    Boolean   @default(false)
+  createdAt DateTime  @default(now())
+}
+
+model Tariff {
+  id          String    @id @default(cuid())
+  minUnits    Float
+  maxUnits    Float
+  ratePerUnit Float
+  sewerRate   Float
+  taxRate     Float
+  effectiveFrom DateTime
+  effectiveTo   DateTime?
+  isActive    Boolean   @default(true)
+}
+
+model SystemSetting {
+  id          String    @id @default(cuid())
+  key         String    @unique
+  value       String
+  description String?
+  updatedAt   DateTime  @updatedAt
+}
+
+enum Role {
+  SUPER_ADMIN
+  OFFICER
+  CUSTOMER
+}
+
+enum ReadingStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum BillStatus {
+  PAID
+  UNPAID
+  PARTIAL
+  OVERDUE
+}
+
+enum PaymentMethod {
+  CASH
+  BANK
+  MOBILE_MONEY
+  ONLINE
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum ComplaintStatus {
+  PENDING
+  IN_PROGRESS
+  RESOLVED
+  REJECTED
+}
+
+enum NotificationType {
+  BILL_GENERATED
+  PAYMENT_CONFIRMATION
+  DUE_REMINDER
+  COMPLAINT_UPDATE
+  SYSTEM_ANNOUNCEMENT
+}
