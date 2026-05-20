@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { useForm } from 'react-hook-form'
 import { motion } from 'framer-motion'
@@ -8,23 +8,33 @@ import axios from 'axios'
 import toast from 'react-hot-toast'
 import Link from 'next/link'
 import { FaWater, FaEnvelope, FaLock } from 'react-icons/fa'
+import { useAuth } from '@/hooks/useAuth'
 
 export default function LoginPage() {
   const router = useRouter()
+  const { login, user, isAuthenticated } = useAuth()
   const [loading, setLoading] = useState(false)
   const { register, handleSubmit, formState: { errors } } = useForm()
+
+  // Redirect if already logged in
+  useEffect(() => {
+    if (isAuthenticated && user) {
+      const redirectTo = user.role === 'SUPER_ADMIN' ? '/admin' : 
+                        user.role === 'OFFICER' ? '/officer' : '/customer'
+      router.push(redirectTo)
+    }
+  }, [isAuthenticated, user, router])
 
   const onSubmit = async (data) => {
     setLoading(true)
     try {
-      const response = await axios.post('/api/auth/login', data)
-      if (response.data.success) {
+      const result = await login(data.email, data.password)
+      if (result.success) {
         toast.success('Login successful!')
         // Redirect based on role
-        const { role } = response.data.user
-        if (role === 'SUPER_ADMIN') {
+        if (result.role === 'SUPER_ADMIN') {
           router.push('/admin')
-        } else if (role === 'OFFICER') {
+        } else if (result.role === 'OFFICER') {
           router.push('/officer')
         } else {
           router.push('/customer')
@@ -66,7 +76,7 @@ export default function LoginPage() {
                   Email Address
                 </label>
                 <div className="mt-1 relative">
-                  <div className="absolute inset-y-0 left-0 pl-3 flex items-pointer-events-none">
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                     <FaEnvelope className="h-5 w-5 text-gray-400" />
                   </div>
                   <input
@@ -92,7 +102,7 @@ export default function LoginPage() {
                   Password
                 </label>
                 <div className="mt-1 relative">
-                  <div className="absolute inset-y-0 left-0 pl-3 flex items-pointer-events-none">
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                     <FaLock className="h-5 w-5 text-gray-400" />
                   </div>
                   <input
@@ -138,6 +148,16 @@ export default function LoginPage() {
               </button>
             </div>
           </form>
+
+          {/* Demo Credentials */}
+          <div className="mt-6 p-4 bg-gray-50 rounded-md">
+            <p className="text-xs text-gray-500 text-center mb-2">Demo Credentials:</p>
+            <div className="text-xs text-gray-600 space-y-1">
+              <p>Admin: admin@waterbill.com / admin123</p>
+              <p>Officer: officer@waterbill.com / officer123</p>
+              <p>Customer: customer@example.com / customer123</p>
+            </div>
+          </div>
         </motion.div>
       </div>
     </div>

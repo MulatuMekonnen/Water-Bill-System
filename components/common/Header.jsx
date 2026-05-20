@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { FaWater, FaBars, FaTimes, FaUser, FaSignOutAlt } from 'react-icons/fa'
+import { FaWater, FaBars, FaTimes, FaUser, FaSignOutAlt, FaTachometerAlt } from 'react-icons/fa'
 import { useAuth } from '@/hooks/useAuth'
 
 export default function Header() {
@@ -20,6 +20,11 @@ export default function Header() {
     window.addEventListener('scroll', handleScroll)
     return () => window.removeEventListener('scroll', handleScroll)
   }, [])
+
+  // Don't show header on login/register pages
+  if (pathname === '/login' || pathname === '/register') {
+    return null
+  }
 
   const navLinks = [
     { href: '/', label: 'Home' },
@@ -39,6 +44,18 @@ export default function Header() {
     }
   }
 
+  const getDashboardIcon = () => {
+    if (!user) return <FaTachometerAlt />
+    switch (user.role) {
+      case 'SUPER_ADMIN':
+        return <FaTachometerAlt />
+      case 'OFFICER':
+        return <FaTachometerAlt />
+      default:
+        return <FaTachometerAlt />
+    }
+  }
+
   const handleLogout = async () => {
     await logout()
     router.push('/login')
@@ -51,21 +68,21 @@ export default function Header() {
       <nav className="container mx-auto px-4 py-4">
         <div className="flex justify-between items-center">
           {/* Logo */}
-          <Link href="/" className="flex items-center space-x-2">
-            <FaWater className="text-2xl text-primary-600" />
+          <Link href="/" className="flex items-center space-x-2 group">
+            <FaWater className="text-2xl text-blue-600 group-hover:text-blue-700 transition" />
             <span className="font-bold text-xl text-gray-800">WaterBill</span>
           </Link>
 
           {/* Desktop Navigation */}
           <div className="hidden md:flex items-center space-x-6">
-            {navLinks.map((link) => (
+            {!isAuthenticated && navLinks.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
                 className={`transition ${
                   pathname === link.href
-                    ? 'text-primary-600 font-semibold'
-                    : 'text-gray-600 hover:text-primary-600'
+                    ? 'text-blue-600 font-semibold'
+                    : 'text-gray-600 hover:text-blue-600'
                 }`}
               >
                 {link.label}
@@ -76,9 +93,9 @@ export default function Header() {
               <div className="flex items-center space-x-4">
                 <Link
                   href={getDashboardLink()}
-                  className="flex items-center space-x-2 bg-primary-600 text-white px-4 py-2 rounded-lg hover:bg-primary-700 transition"
+                  className="flex items-center space-x-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition"
                 >
-                  <FaUser />
+                  {getDashboardIcon()}
                   <span>Dashboard</span>
                 </Link>
                 <button
@@ -93,13 +110,13 @@ export default function Header() {
               <div className="flex items-center space-x-4">
                 <Link
                   href="/login"
-                  className="text-gray-600 hover:text-primary-600 transition"
+                  className="text-gray-600 hover:text-blue-600 transition"
                 >
                   Login
                 </Link>
                 <Link
                   href="/register"
-                  className="bg-primary-600 text-white px-4 py-2 rounded-lg hover:bg-primary-700 transition"
+                  className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition"
                 >
                   Register
                 </Link>
@@ -119,15 +136,15 @@ export default function Header() {
         {/* Mobile Navigation */}
         {isOpen && (
           <div className="md:hidden mt-4 pb-4">
-            {navLinks.map((link) => (
+            {!isAuthenticated && navLinks.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
                 onClick={() => setIsOpen(false)}
                 className={`block py-2 transition ${
                   pathname === link.href
-                    ? 'text-primary-600 font-semibold'
-                    : 'text-gray-600 hover:text-primary-600'
+                    ? 'text-blue-600 font-semibold'
+                    : 'text-gray-600 hover:text-blue-600'
                 }`}
               >
                 {link.label}
@@ -139,7 +156,7 @@ export default function Header() {
                 <Link
                   href={getDashboardLink()}
                   onClick={() => setIsOpen(false)}
-                  className="block py-2 text-primary-600 font-semibold"
+                  className="block py-2 text-blue-600 font-semibold"
                 >
                   Dashboard
                 </Link>
@@ -158,14 +175,14 @@ export default function Header() {
                 <Link
                   href="/login"
                   onClick={() => setIsOpen(false)}
-                  className="block py-2 text-gray-600 hover:text-primary-600"
+                  className="block py-2 text-gray-600 hover:text-blue-600"
                 >
                   Login
                 </Link>
                 <Link
                   href="/register"
                   onClick={() => setIsOpen(false)}
-                  className="block py-2 text-primary-600 font-semibold"
+                  className="block py-2 text-blue-600 font-semibold"
                 >
                   Register
                 </Link>

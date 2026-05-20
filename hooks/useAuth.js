@@ -21,9 +21,11 @@ export function AuthProvider({ children }) {
       const token = localStorage.getItem('token')
       if (token) {
         axios.defaults.headers.common['Authorization'] = `Bearer ${token}`
-        // You can add a /me endpoint to get user data
-        // const response = await axios.get('/api/auth/me')
-        // setUser(response.data.user)
+        // Decode token or fetch user data
+        const userData = JSON.parse(localStorage.getItem('user') || '{}')
+        if (userData && userData.id) {
+          setUser(userData)
+        }
       }
     } catch (error) {
       console.error('Auth check failed:', error)
@@ -38,6 +40,7 @@ export function AuthProvider({ children }) {
       if (response.data.success) {
         const { token, user } = response.data
         localStorage.setItem('token', token)
+        localStorage.setItem('user', JSON.stringify(user))
         axios.defaults.headers.common['Authorization'] = `Bearer ${token}`
         setUser(user)
         toast.success('Login successful!')
@@ -51,6 +54,7 @@ export function AuthProvider({ children }) {
 
   const logout = async () => {
     localStorage.removeItem('token')
+    localStorage.removeItem('user')
     delete axios.defaults.headers.common['Authorization']
     setUser(null)
     toast.success('Logged out successfully')

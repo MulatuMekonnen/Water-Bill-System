@@ -55,12 +55,15 @@ export async function POST(request) {
     const { password: _, ...userWithoutPassword } = user
     
     // Set cookie
-    const response = NextResponse.json({
-      success: true,
-      message: 'Login successful',
-      user: userWithoutPassword,
-      token
-    })
+    // In your login route, after successful login
+const response = NextResponse.json({
+  success: true,
+  message: 'Login successful',
+  user: userWithoutPassword,
+  token,
+  redirectTo: user.role === 'SUPER_ADMIN' ? '/admin' : 
+               user.role === 'OFFICER' ? '/officer' : '/customer'
+})
     
     response.cookies.set('token', token, {
       httpOnly: true,
