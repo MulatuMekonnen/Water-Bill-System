@@ -6,7 +6,6 @@ export async function POST(request) {
   try {
     const { email, password } = await request.json()
     
-    // Validate input
     if (!email || !password) {
       return NextResponse.json(
         { success: false, message: 'Email and password are required' },
@@ -14,7 +13,6 @@ export async function POST(request) {
       )
     }
     
-    // Find user
     const user = await prisma.user.findUnique({
       where: { email },
       include: {
@@ -30,7 +28,6 @@ export async function POST(request) {
       )
     }
     
-    // Check password
     const isValidPassword = await comparePassword(password, user.password)
     
     if (!isValidPassword) {
@@ -40,7 +37,6 @@ export async function POST(request) {
       )
     }
     
-    // Check if user is active
     if (!user.isActive) {
       return NextResponse.json(
         { success: false, message: 'Account is deactivated' },
@@ -48,28 +44,25 @@ export async function POST(request) {
       )
     }
     
-    // Generate token
     const token = generateToken(user)
     
-    // Remove sensitive data
     const { password: _, ...userWithoutPassword } = user
     
-    // Set cookie
-    // In your login route, after successful login
-const response = NextResponse.json({
-  success: true,
-  message: 'Login successful',
-  user: userWithoutPassword,
-  token,
-  redirectTo: user.role === 'SUPER_ADMIN' ? '/admin' : 
-               user.role === 'OFFICER' ? '/officer' : '/customer'
-})
+    // Create response with JSON body
+    const response = NextResponse.json({
+      success: true,
+      message: 'Login successful',
+      user: userWithoutPassword,
+      token
+    })
     
+    // Set HTTP-only cookie
     response.cookies.set('token', token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      maxAge: 7 * 24 * 60 * 60 // 7 days
+      sameSite: 'lax',
+      maxAge: 7 * 24 * 60 * 60,
+      path: '/'
     })
     
     return response

@@ -16,13 +16,45 @@ export async function GET(request) {
     let bills
     
     if (user.role === 'CUSTOMER' && user.customer) {
+      // Customer sees their own bills
       bills = await prisma.bill.findMany({
         where: { customerId: user.customer.id },
+        include: {
+          meterReading: true,
+          payments: true
+        },
         orderBy: { year: 'desc', month: 'desc' }
       })
-    } else {
+    } else if (user.role === 'OFFICER') {
+      // Officer sees all bills
       bills = await prisma.bill.findMany({
-        include: { customer: { include: { user: true } } },
+        include: {
+          customer: {
+            include: {
+              user: {
+                select: {
+                  name: true,
+                  email: true
+                }
+              }
+            }
+          },
+          meterReading: true
+        },
+        orderBy: { year: 'desc', month: 'desc' }
+      })
+    } else if (user.role === 'SUPER_ADMIN') {
+      // Admin sees all bills with full details
+      bills = await prisma.bill.findMany({
+        include: {
+          customer: {
+            include: {
+              user: true
+            }
+          },
+          meterReading: true,
+          payments: true
+        },
         orderBy: { year: 'desc', month: 'desc' }
       })
     }
