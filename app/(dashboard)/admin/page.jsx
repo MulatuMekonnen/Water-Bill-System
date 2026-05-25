@@ -22,7 +22,10 @@ import {
   FaCalendarAlt,
   FaDownload,
   FaEye,
-  FaArrowRight
+  FaArrowRight,
+  FaUserTie,
+  FaUserCheck,
+  FaUserCog
 } from 'react-icons/fa'
 import axios from 'axios'
 import LoadingSpinner from '@/components/common/LoadingSpinner'
@@ -31,7 +34,20 @@ import toast from 'react-hot-toast'
 
 // Simple chart components using CSS only
 const SimpleBarChart = ({ data, title }) => {
-  const maxRevenue = Math.max(...data.map(d => d.revenue))
+  if (!data || data.length === 0) {
+    return (
+      <div>
+        <div className="flex justify-between items-center mb-4">
+          <h3 className="text-lg font-semibold">{title}</h3>
+        </div>
+        <div className="h-64 flex items-center justify-center text-gray-500">
+          No data available
+        </div>
+      </div>
+    )
+  }
+  
+  const maxRevenue = Math.max(...data.map(d => d.revenue || 0))
   
   return (
     <div>
@@ -49,14 +65,14 @@ const SimpleBarChart = ({ data, title }) => {
               <div className="relative w-full">
                 <div 
                   className="w-full bg-blue-500 rounded-t transition-all duration-500 hover:bg-blue-600 cursor-pointer"
-                  style={{ height: `${(item.revenue / maxRevenue) * 200}px` }}
+                  style={{ height: `${((item.revenue || 0) / maxRevenue) * 200}px` }}
                 >
                   <div className="opacity-0 group-hover:opacity-100 transition absolute -top-8 left-1/2 transform -translate-x-1/2 bg-gray-800 text-white text-xs rounded px-2 py-1 whitespace-nowrap">
-                    ${item.revenue}
+                    ${(item.revenue || 0).toLocaleString()}
                   </div>
                 </div>
               </div>
-              <span className="text-xs text-gray-600 mt-2">{item.month}</span>
+              <span className="text-xs text-gray-600 mt-2">{item.month || `Month ${index + 1}`}</span>
             </div>
           ))}
         </div>
@@ -66,7 +82,18 @@ const SimpleBarChart = ({ data, title }) => {
 }
 
 const SimplePieChart = ({ data }) => {
-  const total = data.reduce((sum, item) => sum + item.value, 0)
+  if (!data || data.length === 0 || data.reduce((sum, item) => sum + (item.value || 0), 0) === 0) {
+    return (
+      <div>
+        <h3 className="text-lg font-semibold mb-4">Bill Status Distribution</h3>
+        <div className="h-64 flex items-center justify-center text-gray-500">
+          No data available
+        </div>
+      </div>
+    )
+  }
+  
+  const total = data.reduce((sum, item) => sum + (item.value || 0), 0)
   
   const getPercentage = (value) => ((value / total) * 100).toFixed(1)
   
@@ -79,7 +106,8 @@ const SimplePieChart = ({ data }) => {
             {(() => {
               let currentAngle = 0
               return data.map((item, index) => {
-                const percentage = (item.value / total) * 100
+                const value = item.value || 0
+                const percentage = (value / total) * 100
                 const angle = (percentage / 100) * 360
                 const startAngle = currentAngle
                 const endAngle = startAngle + angle
@@ -95,11 +123,13 @@ const SimplePieChart = ({ data }) => {
                 
                 const largeArc = angle > 180 ? 1 : 0
                 
+                if (isNaN(x1) || isNaN(y1) || isNaN(x2) || isNaN(y2)) return null
+                
                 return (
                   <path
                     key={index}
                     d={`M 50 50 L ${x1} ${y1} A 40 40 0 ${largeArc} 1 ${x2} ${y2} Z`}
-                    fill={item.color}
+                    fill={item.color || '#8884d8'}
                     className="transition-opacity duration-300 hover:opacity-80 cursor-pointer"
                   />
                 )
@@ -111,10 +141,10 @@ const SimplePieChart = ({ data }) => {
         <div className="space-y-2">
           {data.map((item, index) => (
             <div key={index} className="flex items-center space-x-2">
-              <div className="w-3 h-3 rounded-full" style={{ backgroundColor: item.color }} />
-              <span className="text-sm">{item.name}:</span>
-              <span className="text-sm font-semibold">{item.value}</span>
-              <span className="text-xs text-gray-500">({getPercentage(item.value)}%)</span>
+              <div className="w-3 h-3 rounded-full" style={{ backgroundColor: item.color || '#8884d8' }} />
+              <span className="text-sm">{item.name || 'Unknown'}:</span>
+              <span className="text-sm font-semibold">{(item.value || 0).toLocaleString()}</span>
+              <span className="text-xs text-gray-500">({getPercentage(item.value || 0)}%)</span>
             </div>
           ))}
         </div>
@@ -157,59 +187,69 @@ export default function AdminDashboard() {
         axios.defaults.headers.common['Authorization'] = `Bearer ${token}`
       }
 
-      // Mock data for dashboard
+      const [
+        customersRes,
+        billsRes,
+        paymentsRes,
+        revenueChartRes,
+        billStatusRes,
+        activitiesRes,
+        topCustomersRes,
+        notificationsRes
+      ] = await Promise.all([
+        axios.get('/api/admin/stats/customers').catch(() => ({ data: { total: 0 } })),
+        axios.get('/api/admin/stats/bills').catch(() => ({ data: { total: 0, pending: 0, overdue: 0, paid: 0, averageAmount: 0 } })),
+        axios.get('/api/admin/stats/payments').catch(() => ({ data: { total: 0, revenue: 0 } })),
+        axios.get('/api/admin/revenue-chart').catch(() => ({ data: [] })),
+        axios.get('/api/admin/bill-status').catch(() => ({ data: [] })),
+        axios.get('/api/admin/activities').catch(() => ({ data: [] })),
+        axios.get('/api/admin/top-customers').catch(() => ({ data: [] })),
+        axios.get('/api/admin/notifications').catch(() => ({ data: [] }))
+      ])
+
+      let recentBills = []
+      try {
+        const recentBillsRes = await axios.get('/api/bills?limit=5')
+        recentBills = recentBillsRes.data.data || []
+      } catch (billError) {
+        console.log('Could not fetch recent bills, using mock data')
+      }
+
+     const activities = (activitiesRes.data || []).map((activity, index) => ({
+  ...activity,
+  id: activity.id || `activity-${Date.now()}-${index}-${Math.random()}-${index}`
+}))
+// Also add a fallback for empty activities:
+if (activities.length === 0) {
+  activities.push({
+    id: `welcome-${Date.now()}`,
+    message: 'Welcome to Admin Dashboard',
+    time: 'Just now',
+    type: 'info',
+    user: 'System'
+  })
+}
       setDashboardData({
         stats: {
-          totalCustomers: 1250,
-          totalBills: 3450,
-          totalPayments: 28900,
-          revenue: 28900,
-          pendingBills: 450,
-          overdueBills: 120,
-          paidBills: 2880,
-          averageBillAmount: 85.50
+          totalCustomers: customersRes.data?.total || 0,
+          totalBills: billsRes.data?.total || 0,
+          totalPayments: paymentsRes.data?.total || 0,
+          revenue: paymentsRes.data?.revenue || 0,
+          pendingBills: billsRes.data?.pending || 0,
+          overdueBills: billsRes.data?.overdue || 0,
+          paidBills: billsRes.data?.paid || 0,
+          averageBillAmount: billsRes.data?.averageAmount || 0
         },
-        revenueData: [
-          { month: 'Jan', revenue: 18500, bills: 320, expenses: 8500 },
-          { month: 'Feb', revenue: 19200, bills: 335, expenses: 8700 },
-          { month: 'Mar', revenue: 20100, bills: 345, expenses: 8900 },
-          { month: 'Apr', revenue: 19800, bills: 340, expenses: 8800 },
-          { month: 'May', revenue: 21500, bills: 360, expenses: 9100 },
-          { month: 'Jun', revenue: 22800, bills: 380, expenses: 9400 }
-        ],
-        billStatusData: [
-          { name: 'Paid', value: 2880, color: '#10B981' },
-          { name: 'Pending', value: 450, color: '#F59E0B' },
-          { name: 'Overdue', value: 120, color: '#EF4444' }
-        ],
-        recentActivities: [
-          { id: 1, message: 'New customer registered', time: '2 minutes ago', type: 'success', user: 'John Doe' },
-          { id: 2, message: 'Payment received', time: '1 hour ago', type: 'success', user: 'Jane Smith', amount: 125.50 },
-          { id: 3, message: 'Bill generated for 50 customers', time: '3 hours ago', type: 'info', count: 50 },
-          { id: 4, message: 'Meter reading updated', time: '5 hours ago', type: 'info', user: 'Robert Brown' },
-          { id: 5, message: 'New complaint filed', time: '1 day ago', type: 'warning', user: 'Emily Davis' }
-        ],
-        recentBills: [
-          { id: 'BILL001', customer: 'John Doe', amount: 125.50, status: 'PAID', dueDate: '2024-01-15' },
-          { id: 'BILL002', customer: 'Jane Smith', amount: 98.75, status: 'PENDING', dueDate: '2024-01-20' },
-          { id: 'BILL003', customer: 'Robert Brown', amount: 210.00, status: 'OVERDUE', dueDate: '2024-01-10' },
-          { id: 'BILL004', customer: 'Emily Davis', amount: 75.25, status: 'PAID', dueDate: '2024-01-18' }
-        ],
-        topCustomers: [
-          { name: 'John Doe', consumption: 1250, amount: 1250.00 },
-          { name: 'Jane Smith', consumption: 1100, amount: 1100.00 },
-          { name: 'Robert Brown', consumption: 980, amount: 980.00 },
-          { name: 'Emily Davis', consumption: 850, amount: 850.00 }
-        ],
-        notifications: [
-          { id: 1, title: 'System Update', message: 'New version available', time: '1 hour ago', isRead: false },
-          { id: 2, title: 'Payment Alert', message: 'Large payment received from John Doe', time: '3 hours ago', isRead: false },
-          { id: 3, title: 'Bill Generation', message: 'Monthly bills generated successfully', time: '1 day ago', isRead: true }
-        ]
+        revenueData: revenueChartRes.data || [],
+        billStatusData: billStatusRes.data || [],
+        recentActivities: activities,
+        recentBills: recentBills,
+        topCustomers: topCustomersRes.data || [],
+        notifications: notificationsRes.data || []
       })
     } catch (error) {
       console.error('Error fetching dashboard data:', error)
-      toast.error('Failed to load dashboard data')
+      toast.error('Failed to load some dashboard data')
     } finally {
       setLoading(false)
     }
@@ -248,7 +288,7 @@ export default function AdminDashboard() {
     },
     {
       title: 'Avg Bill',
-      value: `$${dashboardData.stats.averageBillAmount}`,
+      value: `$${dashboardData.stats.averageBillAmount.toLocaleString()}`,
       icon: <FaChartLine className="text-3xl text-purple-500" />,
       change: '+5%',
       trend: 'up',
@@ -259,6 +299,10 @@ export default function AdminDashboard() {
   ]
 
   if (loading) return <LoadingSpinner />
+
+  const collectionRate = dashboardData.stats.totalBills > 0 
+    ? ((dashboardData.stats.paidBills / dashboardData.stats.totalBills) * 100).toFixed(1)
+    : 0
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -328,21 +372,21 @@ export default function AdminDashboard() {
                   <FaCheckCircle className="text-green-500" />
                   <span>Paid Bills</span>
                 </div>
-                <span className="font-semibold">{dashboardData.stats.paidBills}</span>
+                <span className="font-semibold">{dashboardData.stats.paidBills.toLocaleString()}</span>
               </div>
               <div className="flex justify-between items-center">
                 <div className="flex items-center space-x-2">
                   <FaClock className="text-yellow-500" />
                   <span>Pending Bills</span>
                 </div>
-                <span className="font-semibold">{dashboardData.stats.pendingBills}</span>
+                <span className="font-semibold">{dashboardData.stats.pendingBills.toLocaleString()}</span>
               </div>
               <div className="flex justify-between items-center">
                 <div className="flex items-center space-x-2">
                   <FaTimesCircle className="text-red-500" />
                   <span>Overdue Bills</span>
                 </div>
-                <span className="font-semibold">{dashboardData.stats.overdueBills}</span>
+                <span className="font-semibold">{dashboardData.stats.overdueBills.toLocaleString()}</span>
               </div>
             </div>
           </div>
@@ -353,15 +397,10 @@ export default function AdminDashboard() {
               <FaMoneyBillWave className="text-gray-400" />
             </div>
             <div className="text-center">
-              <div className="text-4xl font-bold text-green-600">
-                {((dashboardData.stats.paidBills / dashboardData.stats.totalBills) * 100).toFixed(1)}%
-              </div>
+              <div className="text-4xl font-bold text-green-600">{collectionRate}%</div>
               <p className="text-sm text-gray-500 mt-2">Payment collection rate</p>
               <div className="mt-4 w-full bg-gray-200 rounded-full h-2">
-                <div 
-                  className="bg-green-600 rounded-full h-2 transition-all duration-500" 
-                  style={{ width: `${(dashboardData.stats.paidBills / dashboardData.stats.totalBills) * 100}%` }}
-                />
+                <div className="bg-green-600 rounded-full h-2 transition-all duration-500" style={{ width: `${collectionRate}%` }} />
               </div>
             </div>
           </div>
@@ -383,7 +422,6 @@ export default function AdminDashboard() {
 
         {/* Charts Row */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-          {/* Revenue Chart */}
           <motion.div
             initial={{ opacity: 0, x: -20 }}
             animate={{ opacity: 1, x: 0 }}
@@ -393,7 +431,6 @@ export default function AdminDashboard() {
             <SimpleBarChart data={dashboardData.revenueData} title="Revenue Overview" />
           </motion.div>
 
-          {/* Bill Status Pie Chart */}
           <motion.div
             initial={{ opacity: 0, x: 20 }}
             animate={{ opacity: 1, x: 0 }}
@@ -431,20 +468,24 @@ export default function AdminDashboard() {
                   </tr>
                 </thead>
                 <tbody className="bg-white divide-y divide-gray-200">
-                  {dashboardData.recentBills.map((bill, index) => (
-                    <tr key={index}>
-                      <td className="px-6 py-4 text-sm text-gray-900">#{bill.id}</td>
-                      <td className="px-6 py-4 text-sm text-gray-900">{bill.customer}</td>
-                      <td className="px-6 py-4 text-sm font-semibold">${bill.amount}</td>
+                  {dashboardData.recentBills.slice(0, 5).map((bill, index) => (
+                    <tr key={bill.id || index}>
+                      <td className="px-6 py-4 text-sm text-gray-900">#{typeof bill.id === 'string' ? bill.id.slice(-8) : bill.id}</td>
+                      <td className="px-6 py-4 text-sm text-gray-900">
+                        {bill.customer?.user?.name || bill.customerName || 'Unknown'}
+                      </td>
+                      <td className="px-6 py-4 text-sm font-semibold">${(bill.totalAmount || bill.amount || 0).toLocaleString()}</td>
                       <td className="px-6 py-4">
                         <span className={`px-2 py-1 text-xs rounded-full ${
                           bill.status === 'PAID' ? 'bg-green-100 text-green-800' :
                           bill.status === 'OVERDUE' ? 'bg-red-100 text-red-800' : 'bg-yellow-100 text-yellow-800'
                         }`}>
-                          {bill.status}
+                          {bill.status || 'PENDING'}
                         </span>
                       </td>
-                      <td className="px-6 py-4 text-sm text-gray-500">{new Date(bill.dueDate).toLocaleDateString()}</td>
+                      <td className="px-6 py-4 text-sm text-gray-500">
+                        {bill.dueDate ? new Date(bill.dueDate).toLocaleDateString() : 'N/A'}
+                      </td>
                       <td className="px-6 py-4">
                         <button className="text-blue-600 hover:text-blue-800">
                           <FaEye />
@@ -459,76 +500,91 @@ export default function AdminDashboard() {
         )}
 
         {/* Recent Activities */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.6 }}
-          className="bg-white rounded-lg shadow-md p-6 mb-8"
-        >
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-xl font-semibold flex items-center">
-              <FaBell className="mr-2 text-blue-500" />
-              Recent Activities
-            </h2>
-            <button className="text-sm text-blue-600 hover:text-blue-700">View All</button>
+<motion.div
+  initial={{ opacity: 0, y: 20 }}
+  animate={{ opacity: 1, y: 0 }}
+  transition={{ delay: 0.6 }}
+  className="bg-white rounded-lg shadow-md p-6 mb-8"
+>
+  <div className="flex items-center justify-between mb-4">
+    <h2 className="text-xl font-semibold flex items-center">
+      <FaBell className="mr-2 text-blue-500" />
+      Recent Activities
+    </h2>
+    <button className="text-sm text-blue-600 hover:text-blue-700">View All</button>
+  </div>
+  <div className="space-y-4">
+    {dashboardData.recentActivities.length > 0 ? (
+      dashboardData.recentActivities.slice(0, 5).map((activity, idx) => (
+        <div key={`activity-${activity.id || idx}-${Date.now()}-${idx}`} className="flex items-start space-x-3 pb-3 border-b last:border-0">
+          <div className="flex-shrink-0">
+            {activity.type === 'success' && <FaCheckCircle className="text-green-500 mt-1" />}
+            {activity.type === 'warning' && <FaExclamationTriangle className="text-yellow-500 mt-1" />}
+            {activity.type === 'info' && <FaBell className="text-blue-500 mt-1" />}
           </div>
-          <div className="space-y-4">
-            {dashboardData.recentActivities.map((activity) => (
-              <div key={activity.id} className="flex items-start space-x-3 pb-3 border-b last:border-0">
-                <div className="flex-shrink-0">
-                  {activity.type === 'success' && <FaCheckCircle className="text-green-500 mt-1" />}
-                  {activity.type === 'warning' && <FaExclamationTriangle className="text-yellow-500 mt-1" />}
-                  {activity.type === 'info' && <FaBell className="text-blue-500 mt-1" />}
-                </div>
-                <div className="flex-1">
-                  <p className="text-sm text-gray-800">{activity.message}</p>
-                  <p className="text-xs text-gray-500 mt-1">{activity.time}</p>
-                  {activity.user && <p className="text-xs text-gray-400 mt-1">User: {activity.user}</p>}
-                </div>
-              </div>
-            ))}
+          <div className="flex-1">
+            <p className="text-sm text-gray-800">{activity.message}</p>
+            <p className="text-xs text-gray-500 mt-1">{activity.time}</p>
+            {activity.user && <p className="text-xs text-gray-400 mt-1">User: {activity.user}</p>}
           </div>
-        </motion.div>
+        </div>
+      ))
+    ) : (
+      <div className="text-center py-8 text-gray-500">
+        No recent activities
+      </div>
+    )}
+  </div>
+</motion.div>
 
         {/* Quick Actions */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.7 }}
-          className="grid grid-cols-1 md:grid-cols-4 gap-4"
-        >
-          <Link href="/admin/customers/add" className="bg-gradient-to-r from-blue-500 to-blue-600 rounded-lg p-4 text-white hover:shadow-lg transition transform hover:scale-105">
-            <div className="flex items-center space-x-3 mb-2">
-              <FaUserPlus className="text-2xl" />
-              <h3 className="font-semibold">Add Customer</h3>
-            </div>
-            <p className="text-sm text-blue-100">Register new customer account</p>
-          </Link>
-          
-          <Link href="/admin/bills/generate" className="bg-gradient-to-r from-green-500 to-green-600 rounded-lg p-4 text-white hover:shadow-lg transition transform hover:scale-105">
-            <div className="flex items-center space-x-3 mb-2">
-              <FaFileAlt className="text-2xl" />
-              <h3 className="font-semibold">Generate Bills</h3>
-            </div>
-            <p className="text-sm text-green-100">Generate monthly bills</p>
-          </Link>
+        {/* Quick Actions */}
+<motion.div
+  initial={{ opacity: 0, y: 20 }}
+  animate={{ opacity: 1, y: 0 }}
+  transition={{ delay: 0.7 }}
+  className="grid grid-cols-1 md:grid-cols-5 gap-4"
+>
+  <Link href="/admin/customers/add" className="bg-gradient-to-r from-blue-500 to-blue-600 rounded-lg p-4 text-white hover:shadow-lg transition transform hover:scale-105">
+    <div className="flex items-center space-x-3 mb-2">
+      <FaUserPlus className="text-2xl" />
+      <h3 className="font-semibold">Add Customer</h3>
+    </div>
+    <p className="text-sm text-blue-100">Register new customer account</p>
+  </Link>
+  
+  <Link href="/admin/officers" className="bg-gradient-to-r from-indigo-500 to-indigo-600 rounded-lg p-4 text-white hover:shadow-lg transition transform hover:scale-105">
+    <div className="flex items-center space-x-3 mb-2">
+      <FaUserTie className="text-2xl" />
+      <h3 className="font-semibold">Manage Officers</h3>
+    </div>
+    <p className="text-sm text-indigo-100">Add or manage water officers</p>
+  </Link>
+  
+  <Link href="/admin/bills/generate" className="bg-gradient-to-r from-green-500 to-green-600 rounded-lg p-4 text-white hover:shadow-lg transition transform hover:scale-105">
+    <div className="flex items-center space-x-3 mb-2">
+      <FaFileAlt className="text-2xl" />
+      <h3 className="font-semibold">Generate Bills</h3>
+    </div>
+    <p className="text-sm text-green-100">Generate monthly bills</p>
+  </Link>
 
-          <Link href="/admin/reports" className="bg-gradient-to-r from-purple-500 to-purple-600 rounded-lg p-4 text-white hover:shadow-lg transition transform hover:scale-105">
-            <div className="flex items-center space-x-3 mb-2">
-              <FaChartLine className="text-2xl" />
-              <h3 className="font-semibold">View Reports</h3>
-            </div>
-            <p className="text-sm text-purple-100">Analytics & insights</p>
-          </Link>
-          
-          <Link href="/admin/settings" className="bg-gradient-to-r from-orange-500 to-orange-600 rounded-lg p-4 text-white hover:shadow-lg transition transform hover:scale-105">
-            <div className="flex items-center space-x-3 mb-2">
-              <FaCog className="text-2xl" />
-              <h3 className="font-semibold">Settings</h3>
-            </div>
-            <p className="text-sm text-orange-100">Configure tariffs & preferences</p>
-          </Link>
-        </motion.div>
+  <Link href="/admin/reports" className="bg-gradient-to-r from-purple-500 to-purple-600 rounded-lg p-4 text-white hover:shadow-lg transition transform hover:scale-105">
+    <div className="flex items-center space-x-3 mb-2">
+      <FaChartLine className="text-2xl" />
+      <h3 className="font-semibold">View Reports</h3>
+    </div>
+    <p className="text-sm text-purple-100">Analytics & insights</p>
+  </Link>
+  
+  <Link href="/admin/settings" className="bg-gradient-to-r from-orange-500 to-orange-600 rounded-lg p-4 text-white hover:shadow-lg transition transform hover:scale-105">
+    <div className="flex items-center space-x-3 mb-2">
+      <FaCog className="text-2xl" />
+      <h3 className="font-semibold">Settings</h3>
+    </div>
+    <p className="text-sm text-orange-100">Configure tariffs & preferences</p>
+  </Link>
+</motion.div>
       </div>
     </div>
   )

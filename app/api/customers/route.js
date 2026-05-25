@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
-import { getAuthUser } from '@/lib/auth'
+import { getAuthUser, hashPassword } from '@/lib/auth'
 
 // GET all customers (Admin & Officer only)
 export async function GET(request) {
@@ -96,6 +96,14 @@ export async function POST(request) {
     
     const { name, email, phone, address, houseNumber } = await request.json()
     
+    // Validate required fields
+    if (!name || !email || !houseNumber || !address) {
+      return NextResponse.json(
+        { success: false, message: 'Missing required fields: name, email, houseNumber, and address are required' },
+        { status: 400 }
+      )
+    }
+    
     // Check if email exists
     const existingUser = await prisma.user.findUnique({
       where: { email }
@@ -109,10 +117,15 @@ export async function POST(request) {
     }
     
     // Generate unique identifiers
-    const meterNumber = `MTR${Date.now()}${Math.floor(Math.random() * 1000)}`
-    const accountNumber = `ACC${Date.now()}${Math.floor(Math.random() * 1000)}`
-    const defaultPassword = await hashPassword('password123') // Default password
+    const timestamp = Date.now()
+    const randomNum = Math.floor(Math.random() * 10000)
+    const meterNumber = `MTR${timestamp}${randomNum}`
+    const accountNumber = `ACC${timestamp}${randomNum}`
     
+    // Hash default password
+    const defaultPassword = await hashPassword('password123')
+    
+    // Create user and customer in transaction
     const customer = await prisma.$transaction(async (prisma) => {
       const newUser = await prisma.user.create({
         data: {
@@ -120,7 +133,8 @@ export async function POST(request) {
           email,
           password: defaultPassword,
           phone: phone || null,
-          role: 'CUSTOMER'
+          role: 'CUSTOMER',
+          isActive: true
         }
       })
       
@@ -130,10 +144,22 @@ export async function POST(request) {
           meterNumber,
           houseNumber,
           address,
-          accountNumber
+          accountNumber,
+          connectionDate: new Date()
         },
         include: {
           user: true
+        }
+      })
+      
+      // Create welcome notification
+      await prisma.notification.create({
+        data: {
+          userId: newUser.id,
+          title: 'Welcome to WaterBill System',
+          message: `Welcome ${name}! Your account has been created successfully. Your meter number is ${meterNumber}. Default password: password123`,
+          type: 'SYSTEM_ANNOUNCEMENT',
+          isRead: false
         }
       })
       
@@ -143,12 +169,18 @@ export async function POST(request) {
     return NextResponse.json({
       success: true,
       message: 'Customer created successfully',
-      data: customer
+      data: {
+        id: customer.id,
+        name: customer.user.name,
+        email: customer.user.email,
+        meterNumber: customer.meterNumber,
+        accountNumber: customer.accountNumber
+      }
     })
   } catch (error) {
     console.error('Create customer error:', error)
     return NextResponse.json(
-      { success: false, message: 'Internal server error' },
+      { success: false, message: error.message || 'Internal server error' },
       { status: 500 }
     )
   }

@@ -51,25 +51,52 @@ export default function SettingsPage() {
     fetchSettings()
   }, [])
 
-  const fetchSettings = async () => {
-    try {
-      const token = localStorage.getItem('token')
-      if (!token) return
+ const fetchSettings = async () => {
+  try {
+    const token = localStorage.getItem('token')
+    if (!token) return
 
-      axios.defaults.headers.common['Authorization'] = `Bearer ${token}`
-      const response = await axios.get('/api/settings')
-      
-      if (response.data.success) {
-        setSettings(response.data.data)
-      }
-    } catch (error) {
-      console.error('Error fetching settings:', error)
-      // Keep default settings
-    } finally {
-      setLoading(false)
+    axios.defaults.headers.common['Authorization'] = `Bearer ${token}`
+    const response = await axios.get('/api/settings')
+    
+    if (response.data.success) {
+      const data = response.data.data
+      setSettings({
+        company: data.company || {
+          name: '',
+          email: '',
+          phone: '',
+          address: '',
+          website: ''
+        },
+        tariffs: data.tariffs || [
+          { min: 0, max: 50, rate: 1.50 },
+          { min: 51, max: 100, rate: 2.00 },
+          { min: 101, max: 200, rate: 2.50 },
+          { min: 201, max: 999999, rate: 3.00 }
+        ],
+        billing: data.billing || {
+          dueDays: 15,
+          latePenalty: 5,
+          taxRate: 10,
+          sewerRate: 0.5
+        },
+        notifications: data.notifications || {
+          emailEnabled: true,
+          smsEnabled: false,
+          dueReminder: true,
+          paymentConfirmation: true
+        }
+      })
     }
+  } catch (error) {
+    console.error('Error fetching settings:', error)
+    // Keep default settings
+    toast.error('Failed to load settings, using defaults')
+  } finally {
+    setLoading(false)
   }
-
+}
   const saveSettings = async () => {
     setSaving(true)
     try {
@@ -217,46 +244,57 @@ export default function SettingsPage() {
             </div>
           </motion.div>
 
-          {/* Tariff Settings */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-            className="bg-white rounded-lg shadow-md p-6"
-          >
-            <h2 className="text-xl font-semibold mb-4 flex items-center gap-2">
-              <FaDollarSign className="text-green-600" />
-              Water Tariff Rates
-            </h2>
-            <div className="overflow-x-auto">
-              <table className="min-w-full">
-                <thead className="bg-gray-50">
-                  <tr>
-                    <th className="px-4 py-2 text-left text-sm font-medium text-gray-700">Range (m³)</th>
-                    <th className="px-4 py-2 text-left text-sm font-medium text-gray-700">Rate per m³ ($)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {settings.tariffs.map((tariff, index) => (
-                    <tr key={index} className="border-t">
-                      <td className="px-4 py-2 text-sm">
-                        {tariff.min} - {tariff.max === 999999 ? 'above' : tariff.max}
-                      </td>
-                      <td className="px-4 py-2">
-                        <input
-                          type="number"
-                          step="0.01"
-                          value={tariff.rate}
-                          onChange={(e) => updateTariff(index, 'rate', e.target.value)}
-                          className="w-24 px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </motion.div>
+           {/* Tariff Settings */}
+<motion.div
+  initial={{ opacity: 0, y: 20 }}
+  animate={{ opacity: 1, y: 0 }}
+  transition={{ delay: 0.1 }}
+  className="bg-white rounded-lg shadow-md p-6"
+>
+  <h2 className="text-xl font-semibold mb-4 flex items-center gap-2">
+    <FaDollarSign className="text-green-600" />
+    Water Tariff Rates
+  </h2>
+  <div className="overflow-x-auto">
+    <table className="min-w-full">
+      <thead className="bg-gray-50">
+        <tr>
+          <th className="px-4 py-2 text-left text-sm font-medium text-gray-700">Range (m³)</th>
+          <th className="px-4 py-2 text-left text-sm font-medium text-gray-700">Rate per m³ ($)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {settings.tariffs && settings.tariffs.length > 0 ? (
+          settings.tariffs.map((tariff, index) => (
+            <tr key={index} className="border-t">
+              <td className="px-4 py-2 text-sm">
+                {tariff.min} - {tariff.max === 999999 ? 'above' : tariff.max}
+              </td>
+              <td className="px-4 py-2">
+                <input
+                  type="number"
+                  step="0.01"
+                  value={tariff.rate}
+                  onChange={(e) => updateTariff(index, 'rate', e.target.value)}
+                  className="w-24 px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </td>
+            </tr>
+          ))
+        ) : (
+          <tr className="border-t">
+            <td colSpan="2" className="px-4 py-8 text-center text-gray-500">
+              No tariff data available. Add tariffs below.
+            </td>
+          </tr>
+        )}
+      </tbody>
+    </table>
+  </div>
+  <div className="mt-4 text-sm text-gray-500">
+    <p>Note: Rates are per cubic meter (m³) of water consumed.</p>
+  </div>
+</motion.div>
 
           {/* Billing Settings */}
           <motion.div
