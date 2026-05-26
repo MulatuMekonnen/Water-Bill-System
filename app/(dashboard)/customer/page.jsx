@@ -280,7 +280,7 @@ export default function CustomerDashboard() {
             <h3 className="font-semibold">Submit Complaint</h3>
             <p className="text-sm text-purple-100 mt-1">Report an issue</p>
           </Link>
-          <Link href="/customer/profile" className="bg-gradient-to-r from-green-500 to-green-600 rounded-lg p-4 text-white hover:shadow-lg transition">
+          <Link href="./profile" className="bg-gradient-to-r from-green-500 to-green-600 rounded-lg p-4 text-white hover:shadow-lg transition">
             <h3 className="font-semibold">Update Profile</h3>
             <p className="text-sm text-green-100 mt-1">Manage your account</p>
           </Link>

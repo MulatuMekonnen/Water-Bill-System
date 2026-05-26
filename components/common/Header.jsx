@@ -1,17 +1,19 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { FaWater, FaBars, FaTimes, FaUser, FaSignOutAlt, FaTachometerAlt } from 'react-icons/fa'
+import { FaWater, FaBars, FaTimes, FaUser, FaSignOutAlt, FaTachometerAlt, FaKey } from 'react-icons/fa'
 import { useAuth } from '@/hooks/useAuth'
 
 export default function Header() {
   const [isOpen, setIsOpen] = useState(false)
   const [isScrolled, setIsScrolled] = useState(false)
+  const [isProfileOpen, setIsProfileOpen] = useState(false)
   const pathname = usePathname()
   const router = useRouter()
   const { user, logout, isAuthenticated } = useAuth()
+  const profileDropdownRef = useRef(null)
 
   useEffect(() => {
     const handleScroll = () => {
@@ -19,6 +21,17 @@ export default function Header() {
     }
     window.addEventListener('scroll', handleScroll)
     return () => window.removeEventListener('scroll', handleScroll)
+  }, [])
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (profileDropdownRef.current && !profileDropdownRef.current.contains(event.target)) {
+        setIsProfileOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
   // Don't show header on login/register pages
@@ -45,20 +58,22 @@ export default function Header() {
   }
 
   const getDashboardIcon = () => {
-    if (!user) return <FaTachometerAlt />
-    switch (user.role) {
-      case 'SUPER_ADMIN':
-        return <FaTachometerAlt />
-      case 'OFFICER':
-        return <FaTachometerAlt />
-      default:
-        return <FaTachometerAlt />
-    }
+    return <FaTachometerAlt />
+  }
+
+  const getInitials = () => {
+    if (!user || !user.name) return 'U'
+    return user.name.charAt(0).toUpperCase()
   }
 
   const handleLogout = async () => {
     await logout()
     router.push('/login')
+  }
+
+  const handleMyProfile = () => {
+    setIsProfileOpen(false)
+    router.push('/profile')  // Universal profile page for all roles
   }
 
   return (
@@ -98,13 +113,60 @@ export default function Header() {
                   {getDashboardIcon()}
                   <span>Dashboard</span>
                 </Link>
-                <button
-                  onClick={handleLogout}
-                  className="flex items-center space-x-2 text-gray-600 hover:text-red-600 transition"
-                >
-                  <FaSignOutAlt />
-                  <span>Logout</span>
-                </button>
+                
+                {/* Profile Avatar Dropdown */}
+                <div className="relative" ref={profileDropdownRef}>
+                  <button
+                    onClick={() => setIsProfileOpen(!isProfileOpen)}
+                    className="flex items-center space-x-2 focus:outline-none"
+                  >
+                    <div className="w-10 h-10 rounded-full bg-gradient-to-r from-blue-500 to-blue-600 flex items-center justify-center text-white font-semibold hover:ring-2 hover:ring-blue-300 transition">
+                      {getInitials()}
+                    </div>
+                  </button>
+
+                  {/* Dropdown Menu */}
+                  {isProfileOpen && (
+                    <div className="absolute right-0 mt-2 w-64 bg-white rounded-lg shadow-lg border border-gray-100 overflow-hidden z-50">
+                      {/* User Info */}
+                      <div className="px-4 py-3 bg-gradient-to-r from-blue-50 to-blue-100 border-b">
+                        <p className="font-semibold text-gray-800">{user?.name}</p>
+                        <p className="text-sm text-gray-500">{user?.email}</p>
+                        <p className="text-xs text-blue-600 mt-1 capitalize">{user?.role?.replace('_', ' ')}</p>
+                      </div>
+                      
+                      {/* Menu Items */}
+                      <div className="py-2">
+                        <Link
+                          href={getDashboardLink()}
+                          onClick={() => setIsProfileOpen(false)}
+                          className="flex items-center space-x-3 px-4 py-2 text-gray-700 hover:bg-gray-50 transition"
+                        >
+                          <FaTachometerAlt className="text-sm text-gray-400" />
+                          <span>Dashboard</span>
+                        </Link>
+                        
+                        <button
+                          onClick={handleMyProfile}
+                          className="w-full flex items-center space-x-3 px-4 py-2 text-gray-700 hover:bg-gray-50 transition text-left"
+                        >
+                          <FaUser className="text-sm text-gray-400" />
+                          <span>My Profile</span>
+                        </button>
+                        
+                        <hr className="my-1" />
+                        
+                        <button
+                          onClick={handleLogout}
+                          className="w-full flex items-center space-x-3 px-4 py-2 text-red-600 hover:bg-red-50 transition text-left"
+                        >
+                          <FaSignOutAlt className="text-sm" />
+                          <span>Logout</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
             ) : (
               <div className="flex items-center space-x-4">
@@ -153,6 +215,17 @@ export default function Header() {
             
             {isAuthenticated ? (
               <>
+                <div className="py-3 border-b">
+                  <div className="flex items-center space-x-3">
+                    <div className="w-10 h-10 rounded-full bg-gradient-to-r from-blue-500 to-blue-600 flex items-center justify-center text-white font-semibold">
+                      {getInitials()}
+                    </div>
+                    <div>
+                      <p className="font-semibold text-gray-800">{user?.name}</p>
+                      <p className="text-sm text-gray-500">{user?.email}</p>
+                    </div>
+                  </div>
+                </div>
                 <Link
                   href={getDashboardLink()}
                   onClick={() => setIsOpen(false)}
@@ -160,6 +233,15 @@ export default function Header() {
                 >
                   Dashboard
                 </Link>
+                <button
+                  onClick={() => {
+                    handleMyProfile()
+                    setIsOpen(false)
+                  }}
+                  className="block w-full text-left py-2 text-gray-600"
+                >
+                  My Profile
+                </button>
                 <button
                   onClick={() => {
                     handleLogout()

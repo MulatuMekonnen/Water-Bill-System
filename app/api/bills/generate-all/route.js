@@ -13,8 +13,12 @@ export async function POST(request) {
       )
     }
     
-    const { month, year } = await request.json()
+    const body = await request.json()
+    console.log('Received request body:', body)
     
+    const { month, year } = body
+    
+    // Validate month and year
     if (!month || !year) {
       return NextResponse.json(
         { success: false, message: 'Month and year are required' },
@@ -22,33 +26,58 @@ export async function POST(request) {
       )
     }
     
+    const monthNum = parseInt(month)
+    const yearNum = parseInt(year)
+    
+    if (isNaN(monthNum) || monthNum < 1 || monthNum > 12) {
+      return NextResponse.json(
+        { success: false, message: 'Invalid month. Must be between 1 and 12' },
+        { status: 400 }
+      )
+    }
+    
+    if (isNaN(yearNum) || yearNum < 2000 || yearNum > 2100) {
+      return NextResponse.json(
+        { success: false, message: 'Invalid year' },
+        { status: 400 }
+      )
+    }
+    
     // Check if bills already exist for this period
     const existingBills = await prisma.bill.findMany({
       where: {
-        month: month,
-        year: year
+        month: monthNum,
+        year: yearNum
       }
     })
     
     if (existingBills.length > 0) {
       return NextResponse.json(
-        { success: false, message: `Bills for ${month}/${year} already exist. Delete existing bills first.` },
+        { success: false, message: `Bills for ${monthNum}/${yearNum} already exist. ${existingBills.length} bills found.` },
         { status: 400 }
       )
     }
     
-    // Get all customers
+    // Get all customers with their latest meter readings
     const customers = await prisma.customer.findMany({
       include: {
-        user: true,
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true
+          }
+        },
         meterReadings: {
           orderBy: { readingDate: 'desc' },
-          take: 2
+          take: 1
         }
       }
     })
     
-    // Get tariff rates
+    console.log(`Found ${customers.length} customers`)
+    
+    // Get active tariff
     const tariffs = await prisma.tariff.findMany({
       where: { isActive: true },
       orderBy: { minUnits: 'asc' }
@@ -63,13 +92,16 @@ export async function POST(request) {
     
     const sewerRate = parseFloat(settingsObject.sewer_rate) || 0.5
     const taxRate = parseFloat(settingsObject.tax_rate) || 10
-    const latePenalty = parseFloat(settingsObject.late_penalty_rate) || 5
     
     let generatedCount = 0
+    let skippedCount = 0
     const bills = []
     
     // Calculate due date (15th of next month)
-    const dueDate = new Date(year, month, 15)
+    let dueDate = new Date(yearNum, monthNum, 15)
+    if (dueDate < new Date()) {
+      dueDate = new Date(yearNum, monthNum + 1, 15)
+    }
     
     // Generate bill for each customer
     for (const customer of customers) {
@@ -77,7 +109,14 @@ export async function POST(request) {
       const latestReading = customer.meterReadings[0]
       
       if (!latestReading) {
-        console.log(`No meter reading found for customer ${customer.user.name}, skipping...`)
+        console.log(`No meter reading found for customer ${customer.user?.name || customer.id}, skipping...`)
+        skippedCount++
+        continue
+      }
+      
+      if (!latestReading.currentReading || latestReading.currentReading === 0) {
+        console.log(`Invalid meter reading for customer ${customer.user?.name}, skipping...`)
+        skippedCount++
         continue
       }
       
@@ -96,46 +135,55 @@ export async function POST(request) {
       const sewerCharges = latestReading.consumption * sewerRate
       const subtotal = waterCharges + sewerCharges
       const taxes = subtotal * (taxRate / 100)
-      const penalties = 0 // No penalty for new bills
+      const penalties = 0
       const totalAmount = subtotal + taxes + penalties
       
-      // Create bill
-      const bill = await prisma.bill.create({
-        data: {
-          customerId: customer.id,
-          meterReadingId: latestReading.id,
-          month: month,
-          year: year,
-          dueDate: dueDate,
-          waterCharges: waterCharges,
-          sewerCharges: sewerCharges,
-          taxes: taxes,
-          penalties: penalties,
-          totalAmount: totalAmount,
-          status: 'UNPAID',
-          generatedAt: new Date()
-        }
-      })
-      
-      bills.push(bill)
-      generatedCount++
-      
-      // Create notification for customer
-      await prisma.notification.create({
-        data: {
-          userId: customer.userId,
-          title: 'New Bill Generated',
-          message: `Your water bill for ${month}/${year} has been generated. Amount: $${totalAmount.toFixed(2)}. Due date: ${dueDate.toLocaleDateString()}`,
-          type: 'BILL_GENERATED',
-          isRead: false
-        }
-      })
+      try {
+        // Create bill
+        const bill = await prisma.bill.create({
+          data: {
+            customerId: customer.id,
+            meterReadingId: latestReading.id,
+            month: monthNum,
+            year: yearNum,
+            dueDate: dueDate,
+            waterCharges: waterCharges,
+            sewerCharges: sewerCharges,
+            taxes: taxes,
+            penalties: penalties,
+            totalAmount: totalAmount,
+            status: 'UNPAID',
+            generatedAt: new Date()
+          }
+        })
+        
+        bills.push(bill)
+        generatedCount++
+        
+        // Create notification for customer
+        await prisma.notification.create({
+          data: {
+            userId: customer.user.id,
+            title: 'New Bill Generated',
+            message: `Your water bill for ${monthNum}/${yearNum} has been generated. Amount: $${totalAmount.toFixed(2)}. Due date: ${dueDate.toLocaleDateString()}`,
+            type: 'BILL_GENERATED',
+            isRead: false
+          }
+        })
+        
+        console.log(`Bill generated for ${customer.user.name}: $${totalAmount.toFixed(2)}`)
+      } catch (err) {
+        console.error(`Error creating bill for customer ${customer.id}:`, err)
+      }
     }
+    
+    const message = `${generatedCount} bills generated successfully${skippedCount > 0 ? `, ${skippedCount} customers skipped (no meter readings)` : ''}`
     
     return NextResponse.json({
       success: true,
-      message: `${generatedCount} bills generated successfully`,
+      message: message,
       count: generatedCount,
+      skipped: skippedCount,
       bills: bills
     })
     
@@ -143,51 +191,6 @@ export async function POST(request) {
     console.error('Error generating bills:', error)
     return NextResponse.json(
       { success: false, message: error.message || 'Internal server error' },
-      { status: 500 }
-    )
-  }
-}
-
-// Optional: DELETE endpoint to clear bills for a period
-export async function DELETE(request) {
-  try {
-    const user = await getAuthUser(request)
-    
-    if (!user || (user.role !== 'SUPER_ADMIN' && user.role !== 'OFFICER')) {
-      return NextResponse.json(
-        { success: false, message: 'Unauthorized' },
-        { status: 401 }
-      )
-    }
-    
-    const { searchParams } = new URL(request.url)
-    const month = parseInt(searchParams.get('month'))
-    const year = parseInt(searchParams.get('year'))
-    
-    if (!month || !year) {
-      return NextResponse.json(
-        { success: false, message: 'Month and year are required' },
-        { status: 400 }
-      )
-    }
-    
-    const deleted = await prisma.bill.deleteMany({
-      where: {
-        month: month,
-        year: year
-      }
-    })
-    
-    return NextResponse.json({
-      success: true,
-      message: `${deleted.count} bills deleted successfully`,
-      count: deleted.count
-    })
-    
-  } catch (error) {
-    console.error('Error deleting bills:', error)
-    return NextResponse.json(
-      { success: false, message: 'Internal server error' },
       { status: 500 }
     )
   }

@@ -14,41 +14,49 @@ export async function GET(request) {
     }
     
     // Get customer profile
-    const customer = await prisma.customer.findUnique({
-      where: { userId: user.id }
-    })
+    let customer = user.customer
     
     if (!customer) {
-      return NextResponse.json(
-        { success: false, message: 'Customer not found' },
-        { status: 404 }
-      )
+      customer = await prisma.customer.findUnique({
+        where: { userId: user.id }
+      })
     }
     
-    // Get meter readings
+    if (!customer) {
+      return NextResponse.json({
+        success: true,
+        data: [],
+        stats: {
+          totalConsumption: 0,
+          averageUsage: 0,
+          highestUsage: 0,
+          lowestUsage: 0,
+          readingsCount: 0
+        }
+      })
+    }
+    
+    // Get all meter readings for this customer
     const readings = await prisma.meterReading.findMany({
       where: { customerId: customer.id },
-      orderBy: { readingDate: 'asc' },
-      take: 12
+      orderBy: { readingDate: 'desc' }
     })
     
-    // Calculate average usage
-    const totalConsumption = readings.reduce((sum, r) => sum + r.consumption, 0)
+    // Calculate statistics
+    const consumptions = readings.map(r => r.consumption)
+    const totalConsumption = consumptions.reduce((sum, c) => sum + c, 0)
     const averageUsage = readings.length > 0 ? (totalConsumption / readings.length).toFixed(2) : 0
-    
-    // Format data for chart
-    const usageData = readings.map(reading => ({
-      month: reading.readingDate.toLocaleString('default', { month: 'short' }),
-      usage: reading.consumption,
-      date: reading.readingDate
-    }))
+    const highestUsage = readings.length > 0 ? Math.max(...consumptions) : 0
+    const lowestUsage = readings.length > 0 ? Math.min(...consumptions) : 0
     
     return NextResponse.json({
       success: true,
-      data: usageData,
+      data: readings,
       stats: {
-        averageUsage: parseFloat(averageUsage),
         totalConsumption,
+        averageUsage: parseFloat(averageUsage),
+        highestUsage,
+        lowestUsage,
         readingsCount: readings.length
       }
     })
